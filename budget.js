@@ -51,7 +51,7 @@
  */
 
 /** This plugin's default pressure ratio; dsh-compaction-basic's own default is 0.8. */
-export const DEFAULT_RATIO = 0.85
+export const DEFAULT_RATIO = 0.85;
 
 /**
  * Inclusive bounds of the operator-configurable ratio. The floor sits far
@@ -60,15 +60,15 @@ export const DEFAULT_RATIO = 0.85
  * or below it would make every compaction-basic activation fail. The ceiling
  * keeps at least 2% of the window above the trigger point.
  */
-export const MIN_RATIO = 0.5
-export const MAX_RATIO = 0.98
+export const MIN_RATIO = 0.5;
+export const MAX_RATIO = 0.98;
 
 /**
  * The fallback share of the context window that sizes the summarization cap
  * when neither the plugin configuration nor the route (declaration or
  * installed catalog) names a model maximum output.
  */
-export const SUMMARY_DEFAULT_WINDOW_SHARE = 0.125
+export const SUMMARY_DEFAULT_WINDOW_SHARE = 0.125;
 
 /**
  * The constant per-route headroom the tuner injects in place of dsh's stock
@@ -76,18 +76,18 @@ export const SUMMARY_DEFAULT_WINDOW_SHARE = 0.125
  * every route the inventory can stand behind, without the window-independent
  * collapse the stock default causes on small windows (module header).
  */
-export const HEADROOM_TOKENS = 8
+export const HEADROOM_TOKENS = 8;
 
 /** The plugin module this tuner intercepts, matched on the Loader row name. */
-export const COMPACTION_BASIC = '@deepseek-ai/dsh-compaction-basic'
+export const COMPACTION_BASIC = '@deepseek-ai/dsh-compaction-basic';
 
 /** The provider-table row this tuner reads its route inventory from. */
-export const LLM_PI_AI = '@deepseek-ai/dsh-llm-pi-ai'
-export const LLM_PI_AI_ROW_ID = 'llm-pi-ai'
+export const LLM_PI_AI = '@deepseek-ai/dsh-llm-pi-ai';
+export const LLM_PI_AI_ROW_ID = 'llm-pi-ai';
 
 /** The flat provider-row module names this tuner reads per-route profiles from. */
-export const LLM_PI_AI_PROVIDER_ROW = 'llm-pi-ai-provider'
-export const LLM_PI_AI_PROVIDER_ROW_SPECIFIER = '@deepseek-ai/dsh-llm-pi-ai/provider'
+export const LLM_PI_AI_PROVIDER_ROW = 'llm-pi-ai-provider';
+export const LLM_PI_AI_PROVIDER_ROW_SPECIFIER = '@deepseek-ai/dsh-llm-pi-ai/provider';
 
 /**
  * Unwrap one raw config value, tolerating a volatile settings handle.
@@ -97,7 +97,7 @@ export const LLM_PI_AI_PROVIDER_ROW_SPECIFIER = '@deepseek-ai/dsh-llm-pi-ai/prov
 export function plainValue(value) {
   return value !== null && typeof value === 'object' && typeof value.get === 'function'
     ? value.get()
-    : value
+    : value;
 }
 
 /**
@@ -107,10 +107,13 @@ export function plainValue(value) {
  *   else undefined.
  */
 export function unwrapRatio(value) {
-  const plain = plainValue(value)
-  return typeof plain === 'number' && Number.isFinite(plain) && plain >= MIN_RATIO && plain <= MAX_RATIO
+  const plain = plainValue(value);
+  return typeof plain === 'number' &&
+    Number.isFinite(plain) &&
+    plain >= MIN_RATIO &&
+    plain <= MAX_RATIO
     ? plain
-    : undefined
+    : undefined;
 }
 
 /**
@@ -122,10 +125,10 @@ export function unwrapRatio(value) {
  * @returns the ratio when it is a finite number in (0, 1], else undefined.
  */
 export function unwrapRowRatio(value) {
-  const plain = plainValue(value)
+  const plain = plainValue(value);
   return typeof plain === 'number' && Number.isFinite(plain) && plain > 0 && plain <= 1
     ? plain
-    : undefined
+    : undefined;
 }
 
 /**
@@ -135,10 +138,8 @@ export function unwrapRowRatio(value) {
  * @returns the length when it is a positive integer, else undefined (unset).
  */
 export function unwrapSummaryMax(value) {
-  const plain = plainValue(value)
-  return typeof plain === 'number' && Number.isInteger(plain) && plain > 0
-    ? plain
-    : undefined
+  const plain = plainValue(value);
+  return typeof plain === 'number' && Number.isInteger(plain) && plain > 0 ? plain : undefined;
 }
 
 /**
@@ -156,10 +157,11 @@ export function unwrapSummaryMax(value) {
  * @returns `{ headroomTokens, maxTokens }`, both non-negative integers.
  */
 export function computeBudget(contextWindow, modelMaxOutput, summaryMaxTokens) {
-  const configured = Math.max(summaryMaxTokens ?? 0, modelMaxOutput ?? 0)
+  const configured = Math.max(summaryMaxTokens ?? 0, modelMaxOutput ?? 0);
   // 0.125 is exact in binary, so the product carries no representation noise.
-  const maxTokens = configured > 0 ? configured : Math.floor(contextWindow * SUMMARY_DEFAULT_WINDOW_SHARE)
-  return Object.freeze({ headroomTokens: HEADROOM_TOKENS, maxTokens })
+  const maxTokens =
+    configured > 0 ? configured : Math.floor(contextWindow * SUMMARY_DEFAULT_WINDOW_SHARE);
+  return Object.freeze({ headroomTokens: HEADROOM_TOKENS, maxTokens });
 }
 
 /**
@@ -188,69 +190,79 @@ export function computeBudget(contextWindow, modelMaxOutput, summaryMaxTokens) {
  * @returns the merged config, or null when nothing would change.
  */
 export function injectPolicy(raw, inventory, ratio, summaryMaxTokens) {
-  const config = { ...(raw ?? {}) }
-  let changed = false
+  const config = { ...(raw ?? {}) };
+  let changed = false;
 
   if (config.thresholdRatio === undefined) {
-    config.thresholdRatio = ratio
-    changed = true
+    config.thresholdRatio = ratio;
+    changed = true;
   }
-  const topHeadroomExplicit = config.headroomTokens !== undefined
-  const topMaxExplicit = config.maxTokens !== undefined
+  const topHeadroomExplicit = config.headroomTokens !== undefined;
+  const topMaxExplicit = config.maxTokens !== undefined;
 
-  const existing = Array.isArray(config.modelPolicies) ? config.modelPolicies : []
-  let policies = existing
+  const existing = Array.isArray(config.modelPolicies) ? config.modelPolicies : [];
+  let policies = existing;
   for (const route of inventory) {
-    const { provider, model, contextWindow, modelMaxTokens, maxOutput } = route
-    if (!Number.isInteger(contextWindow) || contextWindow <= 0) continue
+    const { provider, model, contextWindow, modelMaxTokens, maxOutput } = route;
+    if (!Number.isInteger(contextWindow) || contextWindow <= 0) continue;
     // dsh refuses a route whose pressure budget (message budget minus the
     // headroom) is not positive; mirror that requirement exactly, or a tuned
     // route would fail dsh's guard at runtime — the failure mode this plugin
     // exists to remove.
-    if (contextWindow - modelMaxTokens - HEADROOM_TOKENS <= 0) continue
-    const budget = computeBudget(contextWindow, maxOutput, summaryMaxTokens)
+    if (contextWindow - modelMaxTokens - HEADROOM_TOKENS <= 0) continue;
+    const budget = computeBudget(contextWindow, maxOutput, summaryMaxTokens);
     // A budget this tuner cannot stand behind leaves the route alone (the
     // window-share default floors below one token only under 8-token windows).
-    if (!Number.isInteger(budget.maxTokens) || budget.maxTokens < 1) continue
+    if (!Number.isInteger(budget.maxTokens) || budget.maxTokens < 1) continue;
 
-    const index = policies.findIndex(policy =>
-      policy !== null && typeof policy === 'object'
-      && policy.provider === provider && policy.model === model)
+    const index = policies.findIndex(
+      (policy) =>
+        policy !== null &&
+        typeof policy === 'object' &&
+        policy.provider === provider &&
+        policy.model === model,
+    );
     if (index === -1) {
       // The row's top level already carries both budgets: the route is
       // explicitly covered and gets no entry.
-      if (topHeadroomExplicit && topMaxExplicit) continue
-      const entry = { provider, model }
-      let any = false
-      if (!topHeadroomExplicit) { entry.headroomTokens = budget.headroomTokens; any = true }
-      if (!topMaxExplicit) { entry.maxTokens = budget.maxTokens; any = true }
-      if (!any) continue
-      if (policies === existing) policies = [...existing]
-      policies.push(entry)
-      changed = true
-      continue
+      if (topHeadroomExplicit && topMaxExplicit) continue;
+      const entry = { provider, model };
+      let any = false;
+      if (!topHeadroomExplicit) {
+        entry.headroomTokens = budget.headroomTokens;
+        any = true;
+      }
+      if (!topMaxExplicit) {
+        entry.maxTokens = budget.maxTokens;
+        any = true;
+      }
+      if (!any) continue;
+      if (policies === existing) policies = [...existing];
+      policies.push(entry);
+      changed = true;
+      continue;
     }
-    const target = policies[index]
-    const filled = { ...target }
-    let filledAny = false
+    const target = policies[index];
+    const filled = { ...target };
+    let filledAny = false;
     if (filled.headroomTokens === undefined && !topHeadroomExplicit) {
-      filled.headroomTokens = budget.headroomTokens
-      filledAny = true
+      filled.headroomTokens = budget.headroomTokens;
+      filledAny = true;
     }
     if (filled.maxTokens === undefined && !topMaxExplicit) {
-      filled.maxTokens = budget.maxTokens
-      filledAny = true
+      filled.maxTokens = budget.maxTokens;
+      filledAny = true;
     }
     if (filledAny) {
-      if (policies === existing) policies = [...existing]
-      policies[index] = filled
-      changed = true
+      if (policies === existing) policies = [...existing];
+      policies[index] = filled;
+      changed = true;
     }
   }
 
-  if (!changed) return null
-  if (policies.length > 0) config.modelPolicies = policies
-  return config
+  if (!changed) return null;
+  if (policies.length > 0) config.modelPolicies = policies;
+  return config;
 }
 
 /**
@@ -282,81 +294,99 @@ export function injectPolicy(raw, inventory, ratio, summaryMaxTokens) {
  * @returns `{ routes, skipped }`; routes de-duplicated by provider and model.
  */
 export function buildInventory(sources, catalog) {
-  const hasCatalog = catalog !== null && catalog !== undefined
-    && typeof catalog.getBuiltinModels === 'function'
-  const routes = new Map()
-  const skipped = []
+  const hasCatalog =
+    catalog !== null && catalog !== undefined && typeof catalog.getBuiltinModels === 'function';
+  const routes = new Map();
+  const skipped = [];
   for (const source of Array.isArray(sources) ? sources : []) {
-    const provider = typeof source?.provider === 'string' ? source.provider : undefined
-    if (provider === undefined || provider.length === 0) continue
-    const profile = source.profile
-    if (profile === null || typeof profile !== 'object') continue
-    const declared = plainValue(profile.models)
-    const models = Array.isArray(declared) ? declared : []
-    const overridesRaw = plainValue(profile.modelOverrides)
-    const overrides = overridesRaw !== null && typeof overridesRaw === 'object' && !Array.isArray(overridesRaw)
-      ? overridesRaw
-      : {}
-    const defaultContextWindow = plainValue(profile.defaultContextWindow)
-    let catalogModels = []
+    const provider = typeof source?.provider === 'string' ? source.provider : undefined;
+    if (provider === undefined || provider.length === 0) continue;
+    const profile = source.profile;
+    if (profile === null || typeof profile !== 'object') continue;
+    const declared = plainValue(profile.models);
+    const models = Array.isArray(declared) ? declared : [];
+    const overridesRaw = plainValue(profile.modelOverrides);
+    const overrides =
+      overridesRaw !== null && typeof overridesRaw === 'object' && !Array.isArray(overridesRaw)
+        ? overridesRaw
+        : {};
+    const defaultContextWindow = plainValue(profile.defaultContextWindow);
+    let catalogModels = [];
     if (hasCatalog) {
       try {
-        const listed = catalog.getBuiltinModels(provider)
-        catalogModels = Array.isArray(listed) ? listed : []
+        const listed = catalog.getBuiltinModels(provider);
+        catalogModels = Array.isArray(listed) ? listed : [];
       } catch {
         // A provider the installed catalog cannot describe contributes
         // nothing beyond its declared entries.
-        catalogModels = []
+        catalogModels = [];
       }
     }
     // llm-pi-ai rejects `models` beside `modelOverrides`; the declared list
     // replaces the served catalog, so overrides apply to the catalog path only.
-    const entries = models.length > 0 ? models : catalogModels.map(model => ({
-      id: model?.id,
-      ...overrides[typeof model?.id === 'string' ? model.id : ''],
-    }))
+    const entries =
+      models.length > 0
+        ? models
+        : catalogModels.map((model) => ({
+            id: model?.id,
+            ...overrides[typeof model?.id === 'string' ? model.id : ''],
+          }));
     if (entries.length === 0) {
       skipped.push({
         provider,
         model: undefined,
         reason: hasCatalog ? 'no catalog models' : 'no declared models and catalog unavailable',
-      })
-      continue
+      });
+      continue;
     }
     for (const entry of entries) {
-      const modelId = plainValue(entry?.id)
+      const modelId = plainValue(entry?.id);
       if (typeof modelId !== 'string' || modelId.length === 0) {
-        skipped.push({ provider, model: undefined, reason: 'entry without a model id' })
-        continue
+        skipped.push({ provider, model: undefined, reason: 'entry without a model id' });
+        continue;
       }
-      const base = catalogModels.find(model => model?.id === modelId)
-      const declaredWindow = plainValue(entry?.contextWindow)
-      let contextWindow
+      const base = catalogModels.find((model) => model?.id === modelId);
+      const declaredWindow = plainValue(entry?.contextWindow);
+      let contextWindow;
       if (Number.isInteger(declaredWindow) && declaredWindow > 0) {
-        contextWindow = declaredWindow
-      } else if (base !== undefined && Number.isInteger(base?.contextWindow) && base.contextWindow > 0) {
-        contextWindow = base.contextWindow
+        contextWindow = declaredWindow;
+      } else if (
+        base !== undefined &&
+        Number.isInteger(base?.contextWindow) &&
+        base.contextWindow > 0
+      ) {
+        contextWindow = base.contextWindow;
       } else if (!hasCatalog) {
         // The entry's catalog baseline is unknowable without the catalog;
         // guessing it is worse than leaving the route untuned.
-        skipped.push({ provider, model: modelId, reason: 'no declared contextWindow and catalog unavailable' })
-        continue
+        skipped.push({
+          provider,
+          model: modelId,
+          reason: 'no declared contextWindow and catalog unavailable',
+        });
+        continue;
       } else if (Number.isInteger(defaultContextWindow) && defaultContextWindow > 0) {
-        contextWindow = defaultContextWindow
+        contextWindow = defaultContextWindow;
       } else {
-        contextWindow = 1e6 // the adapter's DEFAULT_CONTEXT_WINDOW
+        contextWindow = 1e6; // the adapter's DEFAULT_CONTEXT_WINDOW
       }
-      const declaredMax = plainValue(entry?.maxTokens)
-      const modelMaxTokens = Number.isInteger(declaredMax) && declaredMax > 0 ? declaredMax : 0
-      const catalogMax = plainValue(base?.maxTokens)
-      const catalogOutput = Number.isInteger(catalogMax) && catalogMax > 0 ? catalogMax : 0
+      const declaredMax = plainValue(entry?.maxTokens);
+      const modelMaxTokens = Number.isInteger(declaredMax) && declaredMax > 0 ? declaredMax : 0;
+      const catalogMax = plainValue(base?.maxTokens);
+      const catalogOutput = Number.isInteger(catalogMax) && catalogMax > 0 ? catalogMax : 0;
       // The model maximum output length: the declaration first, the
       // installed catalog's capability for the model otherwise.
-      const maxOutput = modelMaxTokens > 0 ? modelMaxTokens : catalogOutput
-      routes.set(`${provider}\u0000${modelId}`, { provider, model: modelId, contextWindow, modelMaxTokens, maxOutput })
+      const maxOutput = modelMaxTokens > 0 ? modelMaxTokens : catalogOutput;
+      routes.set(`${provider}\u0000${modelId}`, {
+        provider,
+        model: modelId,
+        contextWindow,
+        modelMaxTokens,
+        maxOutput,
+      });
     }
   }
-  return { routes: [...routes.values()], skipped }
+  return { routes: [...routes.values()], skipped };
 }
 
 /**
@@ -372,26 +402,35 @@ export function buildInventory(sources, catalog) {
  * @returns `{ routes, skipped }`; degrades to empty routes on failure.
  */
 export function readInventory(ctx, catalog) {
-  const sources = []
+  const sources = [];
   try {
-    const editor = typeof ctx.get === 'function' ? ctx.get('configEditor') : undefined
-    const entries = typeof editor?.entries === 'function' ? editor.entries() : []
+    const editor = typeof ctx.get === 'function' ? ctx.get('configEditor') : undefined;
+    const entries = typeof editor?.entries === 'function' ? editor.entries() : [];
     for (const candidate of entries) {
-      const options = candidate?.options
-      const config = options?.config
+      const options = candidate?.options;
+      const config = options?.config;
       if (options?.name === LLM_PI_AI || options?.id === LLM_PI_AI_ROW_ID) {
-        const providers = config?.providers !== undefined ? plainValue(config.providers) : undefined
-        if (providers === null || typeof providers !== 'object' || Array.isArray(providers)) continue
-        for (const [provider, profile] of Object.entries(providers)) sources.push({ provider, profile })
-      } else if (options?.name === LLM_PI_AI_PROVIDER_ROW || options?.name === LLM_PI_AI_PROVIDER_ROW_SPECIFIER) {
-        const provider = config?.provider !== undefined ? plainValue(config.provider) : undefined
-        if (typeof provider === 'string' && provider.length > 0) sources.push({ provider, profile: config })
+        const providers =
+          config?.providers !== undefined ? plainValue(config.providers) : undefined;
+        if (providers === null || typeof providers !== 'object' || Array.isArray(providers))
+          continue;
+        for (const [provider, profile] of Object.entries(providers))
+          sources.push({ provider, profile });
+      } else if (
+        options?.name === LLM_PI_AI_PROVIDER_ROW ||
+        options?.name === LLM_PI_AI_PROVIDER_ROW_SPECIFIER
+      ) {
+        const provider = config?.provider !== undefined ? plainValue(config.provider) : undefined;
+        if (typeof provider === 'string' && provider.length > 0)
+          sources.push({ provider, profile: config });
       }
     }
   } catch (error) {
     // An unreadable inventory degrades to thresholdRatio-only tuning.
-    ctx.logger?.warn?.(`compaction-tuner: route inventory read failed (${error instanceof Error ? error.message : String(error)}); tuning with ratio only`)
-    return { routes: [], skipped: [] }
+    ctx.logger?.warn?.(
+      `compaction-tuner: route inventory read failed (${error instanceof Error ? error.message : String(error)}); tuning with ratio only`,
+    );
+    return { routes: [], skipped: [] };
   }
-  return buildInventory(sources, catalog ?? null)
+  return buildInventory(sources, catalog ?? null);
 }

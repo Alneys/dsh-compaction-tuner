@@ -26,32 +26,37 @@ window.__ModuleLoader__.load({
     const NS = 'compactionTuner';
 
     const zh = {
-      'intro': '为所有预设的 compaction-basic 注入压缩预算；预设显式配置的值永远优先。',
+      intro: '为所有预设的 compaction-basic 注入压缩预算；预设显式配置的值永远优先。',
       'form.unavailable': 'Host 未向此客户端提供该配置。',
       'form.readOnly': '当前部署以只读方式存储设置。',
       'form.saveFailed': '保存未被 Host 接受。',
       'form.save': '保存',
       'form.saving': '保存中…',
       'field.label': '阈值比例 thresholdRatio',
-      'field.hint': '压缩触发点由 dsh-compaction-basic 计算：min(上下文窗口 × 该比例, 窗口 − 模型最大输出 − headroom)，headroom 注入为 8。未显式配置的预设注入此值。范围 [0.5, 0.98]。',
+      'field.hint':
+        '压缩触发点由 dsh-compaction-basic 计算：min(上下文窗口 × 该比例, 窗口 − 模型最大输出 − headroom)，headroom 注入为 8。未显式配置的预设注入此值。范围 [0.5, 0.98]。',
       'field2.label': '摘要最大长度 summaryMaxTokens',
-      'field2.hint': '压缩摘要的输出上限。默认未配置：实际注入 max(此项, 模型最大输出)，两者皆无时为窗口 × 0.125。留空即清除配置。',
+      'field2.hint':
+        '压缩摘要的输出上限。默认未配置：实际注入 max(此项, 模型最大输出)，两者皆无时为窗口 × 0.125。留空即清除配置。',
       'field.overridden': '已覆盖',
       'field.reset': '重置',
       'field.invalid': '请输入 0.5 至 0.98 范围内的数字。',
       'field2.invalid': '请输入正整数。',
     };
     const en = {
-      'intro': 'Injects compaction budgets into every preset\u2019s compaction-basic; preset-explicit values always win.',
+      intro:
+        'Injects compaction budgets into every preset\u2019s compaction-basic; preset-explicit values always win.',
       'form.unavailable': 'The Host is not serving this configuration to the client.',
       'form.readOnly': 'The deployment stores settings read-only.',
       'form.saveFailed': 'The save was not accepted by the Host.',
       'form.save': 'Save',
       'form.saving': 'Saving…',
       'field.label': 'Threshold ratio (thresholdRatio)',
-      'field.hint': 'dsh-compaction-basic computes the trigger point as min(context window × this ratio, window − model maximum output − headroom); headroom is injected as 8. Presets without an explicit value receive it. Range [0.5, 0.98].',
+      'field.hint':
+        'dsh-compaction-basic computes the trigger point as min(context window × this ratio, window − model maximum output − headroom); headroom is injected as 8. Presets without an explicit value receive it. Range [0.5, 0.98].',
       'field2.label': 'Summary max length (summaryMaxTokens)',
-      'field2.hint': 'Output cap for the compaction summary. Unset by default: the injected cap is max(this, the model maximum output), or context window × 0.125 when neither is set. Leave empty to unset.',
+      'field2.hint':
+        'Output cap for the compaction summary. Unset by default: the injected cap is max(this, the model maximum output), or context window × 0.125 when neither is set. Leave empty to unset.',
       'field.overridden': 'Overridden',
       'field.reset': 'Reset',
       'field.invalid': 'Enter a number between 0.5 and 0.98.',
@@ -75,8 +80,13 @@ window.__ModuleLoader__.load({
       ]) {
         try {
           const mod = require(specifier);
-          if (mod !== null && typeof mod === 'object' && typeof mod.SettingsFormModel === 'function'
-            && typeof mod.SettingsForm === 'function' && typeof mod.SettingsValueField === 'function') {
+          if (
+            mod !== null &&
+            typeof mod === 'object' &&
+            typeof mod.SettingsFormModel === 'function' &&
+            typeof mod.SettingsForm === 'function' &&
+            typeof mod.SettingsValueField === 'function'
+          ) {
             primitivesCache = mod;
             return mod;
           }
@@ -90,7 +100,7 @@ window.__ModuleLoader__.load({
     /** The ratio draft spec: empty clears, a number in [0.5, 0.98] stages. */
     const ratioSpec = {
       field: 'thresholdRatio',
-      format: value => typeof value === 'number' ? String(value) : '',
+      format: (value) => (typeof value === 'number' ? String(value) : ''),
       parse: (text) => {
         const trimmed = text.trim();
         if (trimmed === '') return { kind: 'clear' };
@@ -103,7 +113,7 @@ window.__ModuleLoader__.load({
     /** The summary-length draft spec: empty clears (the default state), a positive integer stages. */
     const summarySpec = {
       field: 'summaryMaxTokens',
-      format: value => typeof value === 'number' ? String(value) : '',
+      format: (value) => (typeof value === 'number' ? String(value) : ''),
       parse: (text) => {
         const trimmed = text.trim();
         if (trimmed === '') return { kind: 'clear' };
@@ -122,22 +132,24 @@ window.__ModuleLoader__.load({
      */
     function TunerConfigForm(props) {
       const p = getPrimitives();
-      const state = props.useTunerForm(value => value);
+      const state = props.useTunerForm((value) => value);
       const t = props.t;
       const fieldId = useId();
       const disabled = !state.writable || state.saving;
-      return h(p.SettingsForm, {
-        labels: {
-          unavailable: t('form.unavailable'),
-          readOnly: t('form.readOnly'),
-          saveFailed: t('form.saveFailed'),
-          save: t('form.save'),
-          saving: t('form.saving'),
+      return h(
+        p.SettingsForm,
+        {
+          labels: {
+            unavailable: t('form.unavailable'),
+            readOnly: t('form.readOnly'),
+            saveFailed: t('form.saveFailed'),
+            save: t('form.save'),
+            saving: t('form.saving'),
+          },
+          state,
+          onSave: props.save,
+          onDiscard: props.discard,
         },
-        state,
-        onSave: props.save,
-        onDiscard: props.discard,
-      },
         h('p', null, t('intro')),
         h(p.SettingsValueField, {
           id: fieldId,
@@ -151,8 +163,12 @@ window.__ModuleLoader__.load({
           resetLabel: t('field.reset'),
           invalidLabel: t('field.invalid'),
           disabled,
-          onEdit: (text) => { props.edit('thresholdRatio', text); },
-          onReset: () => { props.resetField('thresholdRatio'); },
+          onEdit: (text) => {
+            props.edit('thresholdRatio', text);
+          },
+          onReset: () => {
+            props.resetField('thresholdRatio');
+          },
         }),
         h(p.SettingsValueField, {
           id: `${fieldId}-summary`,
@@ -166,8 +182,12 @@ window.__ModuleLoader__.load({
           resetLabel: t('field.reset'),
           invalidLabel: t('field2.invalid'),
           disabled,
-          onEdit: (text) => { props.edit('summaryMaxTokens', text); },
-          onReset: () => { props.resetField('summaryMaxTokens'); },
+          onEdit: (text) => {
+            props.edit('summaryMaxTokens', text);
+          },
+          onReset: () => {
+            props.resetField('summaryMaxTokens');
+          },
         }),
       );
     }
@@ -198,16 +218,28 @@ window.__ModuleLoader__.load({
           return faceCache.face;
         };
 
-        ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-          name: 'plugins.bundle.config',
-          key: 'dsh-compaction-tuner',
-          locale: NS,
-          inject: () => buildFace(),
-        }, TunerConfigForm)), 'compaction-tuner: config form');
+        ctx.effect(
+          () =>
+            ctx.slots.inject('plugins.bundle.config', () =>
+              ctx.slots.register(
+                {
+                  name: 'plugins.bundle.config',
+                  key: 'dsh-compaction-tuner',
+                  locale: NS,
+                  inject: () => buildFace(),
+                },
+                TunerConfigForm,
+              ),
+            ),
+          'compaction-tuner: config form',
+        );
 
-        ctx.effect(() => () => {
-          faceCache?.model?.dispose?.();
-        }, 'compaction-tuner: form disposal');
+        ctx.effect(
+          () => () => {
+            faceCache?.model?.dispose?.();
+          },
+          'compaction-tuner: form disposal',
+        );
       },
     };
   },
