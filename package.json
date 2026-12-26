@@ -1,0 +1,50 @@
+{
+  "name": "dsh-compaction-tuner",
+  "version": "1.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "description": "Compaction that works on small windows: injects per-route compaction budgets into every preset's compaction instance so the trigger point follows the configured ratio instead of dsh's stock 65536-token headroom; tune thresholdRatio and summaryMaxTokens on the Plugins page (applied on save), with preset-explicit values always winning.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./budget": "./budget.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "budget.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "budget.test.mjs",
+    "LICENSE",
+    "README.md",
+    "README.en.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "entry": "./client.js",
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "slots",
+        "locale",
+        "configForms"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "scripts": {
+    "check": "node --check budget.js && node --check index.js && node --check client.js",
+    "test": "node budget.test.mjs"
+  }
+}

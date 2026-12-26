@@ -1,0 +1,11 @@
+# dsh-compaction-tuner bundle patch.
+#
+# One Host row: it intercepts the internal/config waterfall of every
+# dsh-compaction-basic instance (including the ones inside agent-preset
+# isolate realms) and fills the unset budget fields. The row carries no
+# config; the thresholdRatio (0.85) and summaryMaxTokens (unset) defaults
+# come from the plugin's own schema, and the Plugins page edits them as
+# volatile form fields.
+- insert:
+    - id: dsh-compaction-tuner
+      name: 'dsh-compaction-tuner'
