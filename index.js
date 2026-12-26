@@ -57,7 +57,7 @@ import {
  * Import a host-installed package, falling back to the DSH installation anchor.
  *
  * A profile bundle's directory cannot resolve `@deepseek-ai/*` on its own; the
- * DSH installation resolves it. Mirrors dsh-context-window's resolver.
+ * DSH installation resolves it.
  * @param specifier - the package specifier.
  * @returns the module namespace, or null when no anchor resolves it.
  */
@@ -122,7 +122,7 @@ export const Config = z?.object({
   summaryMaxTokens: z.number().step(1).min(1).volatile(),
 })
 
-/** Cordis fiber state meaning "loaded" (mirrors dsh-command-context-trim). */
+/** Cordis fiber state meaning "loaded". */
 const FIBER_ACTIVE = 2
 
 /**
