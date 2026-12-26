@@ -2,14 +2,20 @@
 
 [中文](README.md) | English
 
-[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-Plugin ID: `dsh-compaction-tuner`
+## Features
 
-Injects compaction budgets into every agent preset's `dsh-compaction-basic` instance, so the compaction trigger point is decided by the configured ratio rather than dsh's stock 65536-token headroom — the window-independent static default that collapses the pressure budget and disables compaction entirely on small context windows.
+Customize the compaction trigger point: the plugin injects compaction budgets into every agent preset's `dsh-compaction-basic` instance, so the trigger point is decided by the configured ratio rather than dsh's stock 65536-token headroom — the window-independent static default that collapses the pressure budget and disables compaction entirely on small context windows.
 
 ![Stock 65,536 fixed headroom vs the tuner's constant 8-token headroom: the formula difference and the trigger-point comparison on a 128K window — stock collapses to 37.5% of the window, the tuner keeps 85%](formula-diff.png)
+
+## Installation
+
+```sh
+dsh plugin add github:Alneys/dsh-compaction-tuner
+```
 
 ## Priority
 
@@ -71,3 +77,7 @@ The tables list the budgets injected at two ratios for different window / model-
 - The trigger point is computed against the declared model maximum output; if the request envelope carries its own `maxTokens` (e.g. set via agent options), the runtime difference shifts the trigger point — only knowable at request time, irreducible at configuration time.
 - Inventory parsing mirrors llm-pi-ai's `resolveRouteModels` and the pi-ai catalog (resolved through the DSH installation to the same `@earendil-works/pi-ai`); the model maximum output capability comes from the same catalog; re-verify after either upgrades. Dict-vs-provider-row overrides for the same provider approximate the composition order by entry order.
 - No new main-surface UI; the only interface is the configuration inputs on the Plugins page.
+
+## License
+
+[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)

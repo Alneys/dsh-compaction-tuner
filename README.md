@@ -2,16 +2,22 @@
 
 中文 | [English](README.en.md)
 
-[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
-插件 ID：`dsh-compaction-tuner`
+## 功能概览
 
-为所有 Agent 预设内的 `dsh-compaction-basic` 实例注入压缩预算，使压缩触发点由配置的比例决定，而非 dsh 默认的 65536 token 余量——后者与窗口大小无关，在小上下文窗口上会把压力预算压塌，使压缩整体失效。
+自定义压缩触发点：为所有 Agent 预设内的 `dsh-compaction-basic` 实例注入压缩预算，使触发点由配置的比例决定，而非 dsh 默认的 65536 token 余量——后者与窗口大小无关，在小上下文窗口上会把压力预算压塌，使压缩整体失效。
 
-Injects compaction budgets into every agent preset's `dsh-compaction-basic` instance, so the compaction trigger point is decided by the configured ratio rather than dsh's stock 65536-token headroom — the window-independent static default that collapses the pressure budget and disables compaction entirely on small context windows.
+Customize the compaction trigger point: the plugin injects compaction budgets into every agent preset's `dsh-compaction-basic` instance, so the trigger point is decided by the configured ratio rather than dsh's stock 65536-token headroom — the window-independent static default that collapses the pressure budget and disables compaction entirely on small context windows.
 
 ![原版 65,536 固定余量与插件常量 8 余量的公式差异，及 128K 窗口上的触发点对比：原版被压到窗口的 37.5%，插件为 85%](formula-diff.png)
+
+## 安装
+
+```sh
+dsh plugin add github:Alneys/dsh-compaction-tuner
+```
 
 ## 优先级
 
@@ -73,3 +79,7 @@ Injects compaction budgets into every agent preset's `dsh-compaction-basic` inst
 - 触发点以声明的模型最大输出计算；若请求信封自带 `maxTokens`（如 agent 选项设置），运行期差异会平移触发点——该差异只在请求期可知，属配置期不可消除的残余。
 - 清单解析镜像 llm-pi-ai 的 `resolveRouteModels` 与 pi-ai 目录（经 DSH 安装解析同一份 `@earendil-works/pi-ai`），模型最大输出的能力值同样来自该目录；两者升级后需复验。dict 与 provider 行同名 provider 的覆盖按条目顺序近似合成顺序。
 - 不新增任何主界面 UI；唯一的界面是插件管理页的配置输入框。
+
+## 许可
+
+[MIT + NO CLAUDE License（MITNC-1.0）](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)
