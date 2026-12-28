@@ -5,6 +5,8 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
+> 本版本对应 dsh 0.3.x，已定档。dsh 0.4.0 中 `dsh-compaction-basic` 的压缩公式已发生变化，本仓库后续用于 0.4.0 适配开发。
+
 ## 功能概览
 
 自定义压缩触发点：为所有 Agent 预设内的 `dsh-compaction-basic` 实例注入压缩预算，使触发点由配置的比例决定，而非 dsh 默认的 65536 token 余量——后者与窗口大小无关，在小上下文窗口上会把压力预算压塌，使压缩整体失效。

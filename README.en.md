@@ -5,6 +5,8 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
+> This version targets dsh 0.3.x and is now finalized: the compaction formula of `dsh-compaction-basic` changed in dsh 0.4.0. This repo will be used for 0.4.0 adaptation going forward.
+
 ## Features
 
 Customize the compaction trigger point: the plugin injects compaction budgets into every agent preset's `dsh-compaction-basic` instance, so the trigger point is decided by the configured ratio rather than dsh's stock 65536-token headroom — the window-independent static default that collapses the pressure budget and disables compaction entirely on small context windows.
