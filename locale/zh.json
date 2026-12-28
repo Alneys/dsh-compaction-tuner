@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "压缩预算调优 (dsh-compaction-tuner)",
-    "description": "小上下文窗口也能正常压缩：为每个预设的压缩实例按路由注入预算，让触发点由配置比例决定，不再受 dsh 默认 65536 token 余量拖累；插件管理页提供 thresholdRatio 与 summaryMaxTokens 输入框，保存即生效，预设显式配置永远优先。"
+    "description": "为每个预设的 compaction-basic 实例注入两个压缩旋钮：thresholdRatio（默认 0.9，范围 0.5–0.98）与 headroomTokens（默认 32768，非负整数）；输入框留空即使用默认值，保存即生效，预设显式配置永远优先，其余计算沿用 dsh 原生逻辑。"
   }
 }

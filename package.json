@@ -1,9 +1,9 @@
 {
   "name": "dsh-compaction-tuner",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
-  "description": "Compaction that works on small windows: injects per-route compaction budgets into every preset's compaction instance so the trigger point follows the configured ratio instead of dsh's stock 65536-token headroom; tune thresholdRatio and summaryMaxTokens on the Plugins page (applied on save), with preset-explicit values always winning.",
+  "description": "Compaction knobs for every preset: injects the configured thresholdRatio (default 0.9, range 0.5–0.98) and headroomTokens (default 32768, non-negative integer) at the top level of every preset's dsh-compaction-basic instance; empty inputs use the defaults, saves apply immediately, preset-explicit values always win, and all remaining arithmetic stays dsh-native.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -41,7 +41,7 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.5"
+    "dsh": "^0.4.0-rc.1"
   },
   "scripts": {
     "check": "node --check budget.js && node --check index.js && node --check client.js",

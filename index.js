@@ -1,48 +1,43 @@
 /**
  * dsh-compaction-tuner — Host half.
  *
- * Intercepts the `internal/config` waterfall of every `dsh-compaction-basic`
- * instance — including the ones each agent preset mounts inside its isolate
- * realm, which no host-plane service lookup can reach — and fills the budget
- * fields the row leaves unset:
+ * A pass-through for the two compaction knobs. It intercepts the
+ * `internal/config` waterfall of every `dsh-compaction-basic` instance —
+ * including the ones each agent preset mounts inside its isolate realm,
+ * which no host-plane service lookup can reach — and fills the two
+ * top-level fields the row leaves unset:
  *
- * - `thresholdRatio`: the plugin's configured ratio in [0.5, 0.98] (default
- *   0.85);
- * - `summaryMaxTokens`: the plugin's configured summary maximum length
- *   (unset by default);
- * - per-route `modelPolicies`: `headroomTokens` 8 — a small constant slack
- *   replacing the stock 65536, which is what collapses the pressure budget
- *   on small windows and disables compaction for the route — and the
- *   summarization `maxTokens` =
- *   max(summaryMaxTokens, model maximum output), contextWindow × 0.125 when
- *   both are unset,
- *   from the budget formula in `budget.js`, sized against the llm-pi-ai
- *   adapter's route windows — declared config mirrored through the installed
- *   pi-ai catalog when it is reachable.
+ * - `thresholdRatio`: the pressure fraction, [0.5, 0.98], default 0.9;
+ * - `headroomTokens`: the window share the trigger keeps free, a
+ *   non-negative integer, default 32768.
  *
- * A preset-explicit value always wins: only `undefined` fields are filled, at
- * every level (top-level config and each `modelPolicies` entry). The injected
- * candidate continues through the Loader's interpolation and the plugin's own
- * schema validation like any declared value.
+ * An empty Plugins-page field means the knob is unset: the default value is
+ * what gets injected. Both defaults match dsh 0.4.0-rc.1's own native
+ * defaults, so a fresh install is behaviour-neutral. A preset-explicit value
+ * always wins: only `undefined` fields are filled, at the top level; the
+ * plugin never writes `modelPolicies`, so per-route tuning stays the
+ * preset's native responsibility. Everything else — the trigger formula
+ * `floor(min(W × ratio, W − headroom))`, the summary cap defaulting to the
+ * configured headroom (else 65536), the `minSummaryTokens` output-room
+ * precheck above the trigger, retention and failure semantics — is
+ * dsh-compaction-basic's native logic (module budget.js for the merge rules).
  *
  * Waterfall position: registered with the default (append) order, so the
- * listener sits innermost — `next()` yields the raw, uninterpolated row config,
- * and the merged candidate is interpolated and validated afterwards. This
- * mirrors the hook usage shipped in dsh-llm-pi-ai and dsh-mcp-manager.
+ * listener sits innermost — `next()` yields the raw, uninterpolated row
+ * config, and the merged candidate is interpolated and validated afterwards.
+ * This mirrors the hook usage shipped in dsh-llm-pi-ai and dsh-mcp-manager.
  *
  * Because root-tree entries activate concurrently, a preset's compaction row
  * could in principle resolve before this plugin applies. A bounded startup
- * sweep re-resolves any preset compaction fiber the listener has not seen, or
- * one tuned before the route inventory grew (a late catalog load, a provider
- * added at runtime), tracked by fiber uid so it stays idempotent.
+ * sweep re-resolves any preset compaction fiber the listener has not seen,
+ * tracked by fiber uid so it stays idempotent.
  *
- * A Plugins-page edit of either budget field (`thresholdRatio`,
- * `summaryMaxTokens`) is a volatile-only change: the Loader commits it into
- * this plugin's references in place (no restart of this fiber) and emits
- * `loader/volatile-update`, scoped to this fiber and only when a value
- * actually changed. Already mounted compaction instances keep their old
- * injection until they resolve again, so that listener re-resolves every
- * active compaction fiber — the edit applies without an app restart.
+ * A Plugins-page edit of either knob is a volatile-only change: the Loader
+ * commits it into this plugin's references in place (no restart of this
+ * fiber) and emits `loader/volatile-update`, scoped to this fiber and only
+ * when a value actually changed. Already mounted compaction instances keep
+ * their old injection until they resolve again, so that listener re-resolves
+ * every active compaction fiber — the edit applies without an app restart.
  *
  * @module dsh-compaction-tuner
  */
@@ -51,14 +46,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   COMPACTION_BASIC,
+  DEFAULT_HEADROOM_TOKENS,
   DEFAULT_RATIO,
   MAX_RATIO,
   MIN_RATIO,
   injectPolicy,
   plainValue,
-  readInventory,
+  unwrapHeadroom,
   unwrapRatio,
-  unwrapSummaryMax,
 } from './budget.js';
 
 /**
@@ -101,19 +96,6 @@ async function importHostPackage(specifier) {
 const schemasteryMod = await importHostPackage('@deepseek-ai/schemastery');
 const z = schemasteryMod ? (schemasteryMod.default ?? schemasteryMod) : null;
 
-/**
- * The installed pi-ai catalog, resolved from the same installation the llm-pi-ai
- * adapter uses: entry construction and window materialization then match the
- * runtime's. Best-effort — when it cannot be loaded, per-route sizing degrades
- * to explicitly declared values only (`buildInventory` skips instead of guessing).
- */
-const PI_AI_PROVIDERS_ALL = '@earendil-works/pi-ai/providers/all';
-const piAiMod = await importHostPackage(PI_AI_PROVIDERS_ALL);
-const catalog =
-  typeof piAiMod?.getBuiltinModels === 'function'
-    ? { getBuiltinModels: (provider) => piAiMod.getBuiltinModels(provider) }
-    : null;
-
 /** Cordis plugin name. */
 export const name = 'dsh-compaction-tuner';
 
@@ -123,14 +105,16 @@ export const inject = [];
 /**
  * The plugin's own configuration; both fields are volatile (module header):
  * an edit commits in place and the `loader/volatile-update` listener
- * re-resolves the tuned fibers. The schemas stay lenient on purpose: a stale
+ * re-resolves the tuned fibers. Neither field carries a schema default — an
+ * unset knob reads as empty on the Plugins page and injects the plugin
+ * default (budget.js). The schemas stay lenient on purpose: a stale
  * out-of-range ratio degrades to the default with a warning (via
- * `unwrapRatio`), and a stale non-positive-integer summary length degrades to
- * unset (via `unwrapSummaryMax`), instead of failing activation.
+ * `unwrapRatio`), and a stale non-integer headroom degrades likewise (via
+ * `unwrapHeadroom`), instead of failing activation.
  */
 export const Config = z?.object({
-  thresholdRatio: z.number().default(DEFAULT_RATIO).volatile(),
-  summaryMaxTokens: z.number().step(1).min(1).volatile(),
+  thresholdRatio: z.number().volatile(),
+  headroomTokens: z.number().step(1).min(0).volatile(),
 });
 
 /** Cordis fiber state meaning "loaded". */
@@ -142,20 +126,16 @@ const FIBER_ACTIVE = 2;
  */
 export function apply(ctx, config) {
   const raw = config ?? {};
-  /** Fibers this listener has tuned, by fiber uid, with the inventory size at injection. */
-  const injected = new Map();
+  /** Fibers this listener has seen, by fiber uid (module header sweep). */
+  const seen = new Set();
   let warnedRatio = false;
-  let warnedSummary = false;
-  if (catalog === null) {
-    ctx.logger?.warn?.(
-      'compaction-tuner: the pi-ai catalog could not be loaded; per-route windows fall back to declared values only',
-    );
-  }
+  let warnedHeadroom = false;
 
   const readRatio = () => {
     const ratio = unwrapRatio(raw.thresholdRatio);
     if (ratio !== undefined) return ratio;
-    if (!warnedRatio) {
+    const plain = plainValue(raw.thresholdRatio);
+    if (plain !== undefined && plain !== null && !warnedRatio) {
       warnedRatio = true;
       ctx.logger?.warn?.(
         `compaction-tuner: thresholdRatio must be a finite number in [${MIN_RATIO}, ${MAX_RATIO}]; using ${DEFAULT_RATIO}`,
@@ -164,56 +144,31 @@ export function apply(ctx, config) {
     return DEFAULT_RATIO;
   };
 
-  const readSummaryMax = () => {
-    const plain = plainValue(raw.summaryMaxTokens);
-    // Unset is the default state, not an error: the budget falls back to the
-    // model maximum output (window × 0.125 when the route names none).
-    if (plain === undefined || plain === null) return undefined;
-    const summaryMax = unwrapSummaryMax(plain);
-    if (summaryMax !== undefined) return summaryMax;
-    if (!warnedSummary) {
-      warnedSummary = true;
+  const readHeadroom = () => {
+    const headroom = unwrapHeadroom(raw.headroomTokens);
+    if (headroom !== undefined) return headroom;
+    const plain = plainValue(raw.headroomTokens);
+    if (plain !== undefined && plain !== null && !warnedHeadroom) {
+      warnedHeadroom = true;
       ctx.logger?.warn?.(
-        'compaction-tuner: summaryMaxTokens must be a positive integer; falling back to the model maximum output (window × 0.125 when none)',
+        `compaction-tuner: headroomTokens must be a non-negative integer; using ${DEFAULT_HEADROOM_TOKENS}`,
       );
     }
-    return undefined;
-  };
-
-  const describe = (merged) => {
-    const policies = Array.isArray(merged?.modelPolicies) ? merged.modelPolicies : [];
-    const parts = policies.map((policy) => {
-      const fields = [];
-      if (policy.headroomTokens !== undefined) fields.push(`headroom=${policy.headroomTokens}`);
-      if (policy.maxTokens !== undefined) fields.push(`maxTokens=${policy.maxTokens}`);
-      return `${policy.provider}/${policy.model}: ${fields.join(', ')}`;
-    });
-    const shown = parts.length > 8 ? [...parts.slice(0, 8), `…(+${parts.length - 8} more)`] : parts;
-    return shown.join('; ');
+    return DEFAULT_HEADROOM_TOKENS;
   };
 
   ctx.on('internal/config', (fiber, next) => {
     const rawConfig = next();
     try {
       if (fiber?.entry?.options?.name !== COMPACTION_BASIC) return rawConfig;
-      const { routes: inventory, skipped } = readInventory(ctx, catalog);
-      const merged = injectPolicy(rawConfig, inventory, readRatio(), readSummaryMax());
+      const ratio = readRatio();
+      const headroom = readHeadroom();
+      const merged = injectPolicy(rawConfig, ratio, headroom);
+      if (fiber.uid !== null) seen.add(fiber.uid);
       if (merged === null) return rawConfig;
-      injected.set(fiber.uid, inventory.length);
-      if (skipped.length > 0) {
-        ctx.logger?.debug?.(
-          `compaction-tuner: ${skipped.length} route(s) skipped — ` +
-            skipped
-              .map((item) => `${item.provider}/${item.model ?? '?'}: ${item.reason}`)
-              .slice(0, 5)
-              .join('; ') +
-            (skipped.length > 5 ? `; +${skipped.length - 5} more` : ''),
-        );
-      }
       ctx.logger?.info?.(
-        `compaction-tuner: tuned ${fiber.entry.options.id ?? 'compaction-basic'} — ratio ${readRatio()}, ` +
-          `summaryMax ${readSummaryMax() ?? 'unset'}, ` +
-          `${inventory.length} route(s) in inventory${skipped.length > 0 ? `, ${skipped.length} skipped` : ''}${describe(merged) === '' ? '' : `; ${describe(merged)}`}`,
+        `compaction-tuner: tuned ${fiber.entry.options.id ?? 'compaction-basic'} — ` +
+          `thresholdRatio ${ratio}, headroomTokens ${headroom}`,
       );
       return merged;
     } catch (error) {
@@ -258,17 +213,13 @@ export function apply(ctx, config) {
 
   /**
    * Startup sweep (module header): re-resolve any preset compaction fiber the
-   * listener has not seen, or one tuned before the inventory grew.
-   * Idempotent: a fiber whose recorded inventory size already covers the
-   * current one is skipped.
+   * listener has not seen yet. Idempotent: a fiber already seen is skipped.
    */
   const sweep = () => {
     let forced = 0;
     try {
-      const { routes: inventory } = readInventory(ctx, catalog);
       for (const entry of activeCompactionEntries()) {
-        const seenCount = injected.get(entry.fiber.uid);
-        if (seenCount !== undefined && seenCount >= inventory.length) continue;
+        if (seen.has(entry.fiber.uid)) continue;
         if (reresolve(entry, 'sweep')) forced += 1;
       }
       if (forced > 0)
@@ -283,10 +234,10 @@ export function apply(ctx, config) {
   };
 
   /**
-   * Re-resolve every active compaction fiber, without the inventory guard.
-   * Used for this plugin's own volatile budget change (module header): the
+   * Re-resolve every active compaction fiber, without the seen guard.
+   * Used for this plugin's own volatile knob change (module header): the
    * Loader has already committed the new value into `raw`, so the
-   * interception injects the new budget on the re-resolution.
+   * interception injects the new value on the re-resolution.
    */
   const retuneAll = (reason) => {
     let forced = 0;
@@ -296,7 +247,7 @@ export function apply(ctx, config) {
       }
       if (forced > 0) {
         ctx.logger?.info?.(
-          `compaction-tuner: ${reason}; re-resolved ${forced} compaction instance(s) at ratio ${readRatio()}`,
+          `compaction-tuner: ${reason}; re-resolved ${forced} compaction instance(s) at ratio ${readRatio()}, headroom ${readHeadroom()}`,
         );
       }
     } catch (error) {
@@ -312,7 +263,7 @@ export function apply(ctx, config) {
   // pass reads the latest `entry.options.config` and the fiber epoch
   // machinery coalesces overlapping restarts.
   ctx.on('loader/volatile-update', () => {
-    retuneAll('compaction budget changed');
+    retuneAll('compaction knobs changed');
   });
 
   void Promise.resolve(ctx.loader?.await?.()).then(sweep, () => sweep());

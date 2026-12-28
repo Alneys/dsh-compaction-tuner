@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Compaction budget tuner (dsh-compaction-tuner)",
-    "description": "Compaction that works on small windows: injects per-route compaction budgets into every preset's compaction instance so the trigger point follows the configured ratio instead of dsh's stock 65536-token headroom; tune thresholdRatio and summaryMaxTokens on the Plugins page (applied on save), with preset-explicit values always winning."
+    "description": "Injects two compaction knobs into every preset's compaction-basic instance: thresholdRatio (default 0.9, range 0.5–0.98) and headroomTokens (default 32768, non-negative integer); empty inputs use the defaults, saves apply immediately, preset-explicit values always win, and all remaining arithmetic stays dsh-native."
   }
 }

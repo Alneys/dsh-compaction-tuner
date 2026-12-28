@@ -1,7 +1,7 @@
 /**
  * dsh-compaction-tuner — Client half.
  *
- * The bundle's only UI: the thresholdRatio and summaryMaxTokens controls on
+ * The bundle's only UI: the thresholdRatio and headroomTokens controls on
  * its Plugins page. It registers the `plugins.bundle.config` slot (keyed by
  * the bundle package name, which is what the Plugins page reads to show a
  * bundle's configuration section) and renders the shared settings form model
@@ -26,7 +26,8 @@ window.__ModuleLoader__.load({
     const NS = 'compactionTuner';
 
     const zh = {
-      intro: '为所有预设的 compaction-basic 注入压缩预算；预设显式配置的值永远优先。',
+      intro:
+        '为所有预设的 compaction-basic 注入 thresholdRatio 与 headroomTokens；预设显式配置的值永远优先，其余计算沿用 dsh 原生逻辑。',
       'form.unavailable': 'Host 未向此客户端提供该配置。',
       'form.readOnly': '当前部署以只读方式存储设置。',
       'form.saveFailed': '保存未被 Host 接受。',
@@ -34,18 +35,18 @@ window.__ModuleLoader__.load({
       'form.saving': '保存中…',
       'field.label': '阈值比例 thresholdRatio',
       'field.hint':
-        '压缩触发点由 dsh-compaction-basic 计算：min(上下文窗口 × 该比例, 窗口 − 模型最大输出 − headroom)，headroom 注入为 8。未显式配置的预设注入此值。范围 [0.5, 0.98]。',
-      'field2.label': '摘要最大长度 summaryMaxTokens',
+        '压缩触发点由 dsh-compaction-basic 原生公式计算：min(上下文窗口 × 该比例, 窗口 − headroomTokens)。留空即使用默认值 0.9。范围 [0.5, 0.98]。',
+      'field2.label': '压力余量 headroomTokens',
       'field2.hint':
-        '压缩摘要的输出上限。默认未配置：实际注入 max(此项, 模型最大输出)，两者皆无时为窗口 × 0.125。留空即清除配置。',
+        '压力触发器保留的窗口余量，非负整数。留空即使用默认值 32768。注意：dsh 原生默认会让摘要输出上限 maxTokens 跟随已配置的 headroomTokens（预设显式 maxTokens 优先）；设为 0 且预设未显式配置 maxTokens 时该压缩行将加载失败。',
       'field.overridden': '已覆盖',
       'field.reset': '重置',
       'field.invalid': '请输入 0.5 至 0.98 范围内的数字。',
-      'field2.invalid': '请输入正整数。',
+      'field2.invalid': '请输入非负整数。',
     };
     const en = {
       intro:
-        'Injects compaction budgets into every preset\u2019s compaction-basic; preset-explicit values always win.',
+        'Injects thresholdRatio and headroomTokens into every preset\u2019s compaction-basic; preset-explicit values always win and all remaining arithmetic stays dsh-native.',
       'form.unavailable': 'The Host is not serving this configuration to the client.',
       'form.readOnly': 'The deployment stores settings read-only.',
       'form.saveFailed': 'The save was not accepted by the Host.',
@@ -53,14 +54,14 @@ window.__ModuleLoader__.load({
       'form.saving': 'Saving…',
       'field.label': 'Threshold ratio (thresholdRatio)',
       'field.hint':
-        'dsh-compaction-basic computes the trigger point as min(context window × this ratio, window − model maximum output − headroom); headroom is injected as 8. Presets without an explicit value receive it. Range [0.5, 0.98].',
-      'field2.label': 'Summary max length (summaryMaxTokens)',
+        'dsh-compaction-basic computes the trigger point natively as min(context window × this ratio, window − headroomTokens). Empty uses the default 0.9. Range [0.5, 0.98].',
+      'field2.label': 'Pressure headroom (headroomTokens)',
       'field2.hint':
-        'Output cap for the compaction summary. Unset by default: the injected cap is max(this, the model maximum output), or context window × 0.125 when neither is set. Leave empty to unset.',
+        'The window share the pressure trigger keeps free; a non-negative integer. Empty uses the default 32768. Note: dsh\u2019s native default makes the summary output cap maxTokens follow a configured headroomTokens (an explicit preset maxTokens wins); with 0 and no explicit preset maxTokens, the compaction row fails to load.',
       'field.overridden': 'Overridden',
       'field.reset': 'Reset',
       'field.invalid': 'Enter a number between 0.5 and 0.98.',
-      'field2.invalid': 'Enter a positive integer.',
+      'field2.invalid': 'Enter a non-negative integer.',
     };
 
     let primitivesCache = null;
@@ -110,15 +111,15 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /** The summary-length draft spec: empty clears (the default state), a positive integer stages. */
-    const summarySpec = {
-      field: 'summaryMaxTokens',
+    /** The headroom draft spec: empty clears (the default state), a non-negative integer stages. */
+    const headroomSpec = {
+      field: 'headroomTokens',
       format: (value) => (typeof value === 'number' ? String(value) : ''),
       parse: (text) => {
         const trimmed = text.trim();
         if (trimmed === '') return { kind: 'clear' };
         const parsed = Number(trimmed);
-        if (!Number.isInteger(parsed) || parsed < 1) return undefined;
+        if (!Number.isInteger(parsed) || parsed < 0) return undefined;
         return { kind: 'set', value: parsed };
       },
     };
@@ -171,22 +172,22 @@ window.__ModuleLoader__.load({
           },
         }),
         h(p.SettingsValueField, {
-          id: `${fieldId}-summary`,
+          id: `${fieldId}-headroom`,
           label: t('field2.label'),
           hint: t('field2.hint'),
           numeric: true,
-          text: state.summary.text,
-          overridden: state.summary.overridden,
-          invalid: state.summary.invalid,
+          text: state.headroom.text,
+          overridden: state.headroom.overridden,
+          invalid: state.headroom.invalid,
           overriddenLabel: t('field.overridden'),
           resetLabel: t('field.reset'),
           invalidLabel: t('field2.invalid'),
           disabled,
           onEdit: (text) => {
-            props.edit('summaryMaxTokens', text);
+            props.edit('headroomTokens', text);
           },
           onReset: () => {
-            props.resetField('summaryMaxTokens');
+            props.resetField('headroomTokens');
           },
         }),
       );
@@ -208,11 +209,11 @@ window.__ModuleLoader__.load({
           if (faceCache !== null) return faceCache;
           const p = getPrimitives();
           const scope = ctx.configForms.get('dsh-compaction-tuner');
-          const model = new p.SettingsFormModel(scope, [ratioSpec, summarySpec]);
+          const model = new p.SettingsFormModel(scope, [ratioSpec, headroomSpec]);
           const store = model.bind(() => ({
             ...model.shell(),
             ratio: model.field('thresholdRatio'),
-            summary: model.field('summaryMaxTokens'),
+            headroom: model.field('headroomTokens'),
           }));
           faceCache = { model, face: { hooks: { tunerForm: store }, ...model.actions() } };
           return faceCache.face;
